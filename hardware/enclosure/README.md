@@ -99,7 +99,7 @@ No tall female sockets are included in this stack-up.
 ## Button caps
 
 The caps press onto the 3.5 mm round plungers of SW1-SW5 (CAP_SOCKET_D, 2.2 mm deep).
-The socket floor rests on the plunger tip, which leaves the flange 0.3 mm off the
+The socket floor rests on the plunger tip, which leaves the flange 0.9 mm off the
 inside of the rear wall, so the switch is not preloaded. The flange still keeps a cap
 captive if it works loose. Print them rear face down; no supports are needed.
 

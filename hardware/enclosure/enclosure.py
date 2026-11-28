@@ -378,8 +378,9 @@ def build_bezel(body, cavity):
 CAP_HOLE_D = 8.0                            # D-pad holes in the rear shell (as printed)
 CAP_D = 7.0                                 # cap shaft: 0.5 mm/side in the hole, since the
                                             # switch, not the hole, locates the cap
-CAP_FLANGE_D, CAP_FLANGE_T = 8.8, 1.2       # inside the wall; keeps the cap captive
-CAP_FLANGE_GAP = 0.3                        # flange -> wall at rest, so the switch isn't preloaded
+CAP_FLANGE_D, CAP_FLANGE_T = 8.8, 0.6       # inside the wall; keeps the cap captive
+CAP_FLANGE_GAP = 0.9                        # flange -> wall at rest, so the switch isn't preloaded
+                                            # (0.3 held the buttons down on the printed prototype)
 CAP_PROUD = 1.2                             # cap face stands this far out of the rear wall
 # Friction fit onto the 6 x 6 mm tact switch plunger (round, 3.5 mm, 3.6 mm above the body).
 # The socket floor rests on the plunger tip; friction only resists pulling off.
