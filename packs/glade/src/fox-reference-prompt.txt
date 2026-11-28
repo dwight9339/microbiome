@@ -1,0 +1,21 @@
+Generated with the built-in image_gen tool.
+Style reference: packs/glade/src/scene.png
+
+Selected sprite: packs/glade/art/fox.png, one 48x28 frame, average sampling, no outline.
+Size study: 40x24, 48x28, 56x32 at feet y=145, 190, 232.
+48x28 balances readable legs and tail against the clearing's rocks; 56x32 looks large at the back of the lane.
+This is a conversion draft for Aseprite cleanup (especially eye and nose), not an animated actor.
+Reproduce:
+python3 tools/sprite_from_ref.py packs/glade/palette.gpl packs/glade/src/fox-reference.png -o packs/glade/art/fox.png --cell 48x28 --groups animal/fox,animal/cream,animal/ink --method average --preview build/fox-study/fox-preview.png --scene packs/glade/src/scene.png --at 300,190
+
+Generation prompt:
+
+Use case: stylized-concept
+Asset type: single fox reference drawing to downsample into a small game sprite for the attached Glade forest painting.
+Input images: attached forest clearing is a style and lighting reference only; do not reproduce its scenery.
+Primary request: one anatomically believable adult red fox, full body in strict side view facing RIGHT, calm standing alert pose with all four paws visible and separated enough to read at tiny size; pointed ears, long narrow muzzle, black nose and small dark eye, rusty orange coat, pale cream throat and chest, dark lower legs, long bushy tail extending left behind the body with a distinct cream-white tip. Tail held low, gently curved, not curled around the body.
+Style/medium: clean softly painted game concept illustration with broad deliberate color shapes and restrained fur detail, natural proportions, matching the quiet painterly forest reference. No pixel grid yet; this will be pixelated by a script.
+Lighting: soft daylight from upper left and slightly behind, warm highlights and quiet cool shadows.
+Composition: just ONE fox, entire animal including ear tips, feet and tail comfortably inside frame, wide horizontal silhouette with transparent padding.
+Background: true transparent background.
+Constraints: no ground, no cast shadow, no grass, no scenery, no other objects, no text, no border, no watermark. Strong clean silhouette; avoid wispy detached hairs and exaggerated cartoon head.
