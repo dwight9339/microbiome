@@ -57,6 +57,7 @@ and checks all component solids, volumes, positions, colors, and the embedded ST
 - USB opening height follows J1; the opening stays in the left wall.
 - Slide-switch opening X follows SW6; the opening stays in the top wall.
 - Button caps/guides and speaker pocket/grille follow their footprints.
+- The Feather BOOT key hole follows J1 (BOOT_OFFSET, from Adafruit's board file).
 
 The current layout uses a rectangular outline, J2 at 90 degrees and J1/SW6 at
 0 degrees. Other outline types or module orientations require updating the
@@ -66,9 +67,9 @@ feature geometry; unsupported orientations fail explicitly.
 
 | File | Qty | What |
 | --- | --- | --- |
-| rear_shell | 1 | Tilted body, flared foot, battery saddles, board bosses, speaker tower, D-pad holes |
+| rear_shell | 1 | Tilted body, flared foot, battery saddles, board bosses, speaker tower, D-pad holes, BOOT key hole |
 | front_bezel | 1 | Screen frame and locating tongue, joined by a connecting shoulder |
-| button_cap | 5 | Rear button caps |
+| button_cap | 5 | Rear D-pad caps; friction-fit onto the tact-switch plungers |
 | display_spacer | 4 | Stand-offs between carrier and display module |
 
 Outputs are STEP/STL files plus six preview PNGs in out/.
@@ -80,7 +81,9 @@ The --check option writes out/fit_check.json and fails on overlaps greater than
 0.01 mm3. It checks both enclosure halves against the electronics, battery,
 spacers, caps and each other; the battery and spacers against electronics; and
 caps at rest plus 0.6 mm inward motion against the case. Switch-actuator contact
-while pressing is intentional and excluded from the pressed-cap collision check.
+while pressing is intentional and excluded from the pressed-cap collision check, and
+the cap socket wall gripping the plunger is excluded from the rest check (the socket
+floor and stem are still checked).
 Boolean-operation failures are errors, not silently treated as a clear fit.
 
 This is a rigid CAD fit check. It does not model wires, solder fillets, USB cable
@@ -93,11 +96,37 @@ Both modules are soldered directly onto 2.54 mm pin headers, with header plastic
 providing a **2.6 mm carrier-to-module gap** (DISPLAY_GAP and FEATHER_GAP).
 No tall female sockets are included in this stack-up.
 
+## Button caps
+
+The caps press onto the 3.5 mm round plungers of SW1-SW5 (CAP_SOCKET_D, 2.2 mm deep).
+The socket floor rests on the plunger tip, which leaves the flange 0.9 mm off the
+inside of the rear wall, so the switch is not preloaded. The flange still keeps a cap
+captive if it works loose. Print them rear face down; no supports are needed.
+
+Press the caps onto the switches before fitting the board, then lower the board into
+the rear shell with the caps going through the D-pad holes. The holes (CAP_HOLE_D) are
+fixed independently of the cap, so changing cap parameters never changes the rear shell.
+The shaft (CAP_D 7.0) has 0.5 mm per side in the 8.0 mm hole, because the switch, not
+the hole, locates the cap.
+
+If a cap falls off, reduce CAP_SOCKET_D to 3.4; if it won't go on or splits, increase it to 3.6.
+
+## Feather BOOT access
+
+A 3.2 mm countersunk hole in the rear wall, behind the Feather's BOOT button (SW2; RESET is
+the one nearer the USB-C), takes a 2 or 2.5 mm hex key or a straightened paperclip. Inside,
+a guide tube stops 1 mm above the switch, so the key can only land on BOOT. The fit check
+pushes a 2.5 mm key through the hole and requires it to reach the actuator without touching
+anything else.
+
+To add it to an already printed shell, drill 3.2 mm from the outside, 20.5 mm in from the
+USB-side outer face and 23.5 mm down from the top outer face (no guide tube in that case).
+
 ## Remaining assumptions and next iteration
 
 - Battery envelope remains an 18.6 mm diameter x 69 mm cylindrical pack with a JST-PH lead.
 - M3 x 12 screws through the display mounting holes into M3 heat-set inserts.
 - Wall 2.4 mm and fit clearance 0.15 mm per side need printer-specific confirmation.
-- Add Feather RESET/BOOT access, positive bezel retention, battery restraint,
+- Add Feather RESET access, positive bezel retention, battery restraint,
   cable routing/strain relief and rubber-foot recesses.
 - The slide-switch actuator still needs a cap (it sits about 1 mm below the thumb scoop).

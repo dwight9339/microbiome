@@ -46,6 +46,13 @@ WINDOW_MARGIN = 0.8
 FEATHER_THICK = 6.37                        # underside -> tallest part (JST)
 USB_CY_OFFSET = -1.0595                    # USB centre y relative to J1, KiCad axes
 USB_W, USB_H = 13.0, 7.5                    # opening for a plug overmold
+# BOOT button (SW2, KMR2) actuator centre relative to J1, KiCad axes: Adafruit's board
+# file puts SW2 at (15.875, 5.08), and the footprint places the model origin at (25.5, 12.5).
+BOOT_OFFSET = (-9.625, -7.42)
+BOOT_H = 4.08                               # Feather underside -> BOOT actuator top
+BOOT_HOLE_D = 3.2                           # takes a 2 or 2.5 mm hex key / paperclip
+BOOT_GUIDE_OD = 5.6                         # guide tube inside, stops the key finding RESET
+BOOT_GUIDE_GAP = 1.0                        # guide tube end -> actuator top
 
 # Back-side controls.  Button and speaker positions are read from the .kicad_pcb
 # (see read_pcb below), so moving them in KiCad moves them here.
@@ -126,6 +133,7 @@ PCB_T = float(_child(_child(BOARD, "general"), "thickness")[1])
 KICAD_CX, KICAD_CY = (PCB_X0 + PCB_X1) / 2, (PCB_Y0 + PCB_Y1) / 2
 BUTTON_TOP = -(PCB_T + 7.38)
 USB_Z = -(PCB_T + FEATHER_GAP + 2.68)
+BOOT_TOP = -(PCB_T + FEATHER_GAP + BOOT_H)
 
 
 def pad_position(footprint, pad):
@@ -184,6 +192,7 @@ MOUNT_HOLES = [to_dev(*pad_position(FOOTPRINTS["J2"], p))
 if len(MOUNT_HOLES) != 4:
     raise ValueError("Expected four display mounting holes")
 FEATHER_CY = to_dev(PCB["J1"][0], PCB["J1"][1] + USB_CY_OFFSET)[1]
+BOOT_X, BOOT_Y = to_dev(PCB["J1"][0] + BOOT_OFFSET[0], PCB["J1"][1] + BOOT_OFFSET[1])
 SLIDE_X = to_dev(*PCB["SW6"][:2])[0]
 BUTTONS = _buttons(PCB)
 SPK_X0, SPK_X1, SPK_Y0, SPK_Y1 = _speaker(PCB)
@@ -313,7 +322,17 @@ def build_rear(body, cavity):
     rear = rear.union(box(bx - 5.5, bx + 5.5, BUTTONS["down"][1], BUTTONS["up"][1],
                           inner_rear - 0.1, block_z))
     for (x, y) in BUTTONS.values():
-        rear = rear.cut(cyl_z(x, y, CAP_D + 2 * 0.2, ZB - 1, block_z + 0.1))
+        rear = rear.cut(cyl_z(x, y, CAP_HOLE_D, ZB - 1, block_z + 0.1))
+
+    # --- Feather BOOT access: hex-key hole with a countersink and an inner guide tube
+    guide_end = BOOT_TOP - BOOT_GUIDE_GAP
+    if guide_end < inner_rear + 0.5:
+        raise ValueError("BOOT guide tube has no room between the rear wall and the switch")
+    rear = rear.union(cyl_z(BOOT_X, BOOT_Y, BOOT_GUIDE_OD, inner_rear - 0.1, guide_end))
+    rear = rear.cut(cyl_z(BOOT_X, BOOT_Y, BOOT_HOLE_D, ZB - 1, guide_end + 0.1))
+    sink = BOOT_HOLE_D / 2 + 0.8
+    rear = rear.cut(cq.Workplane(obj=cq.Solid.makeCone(
+        sink + 0.1, 0, sink + 0.1, cq.Vector(BOOT_X, BOOT_Y, ZB - 0.1), cq.Vector(0, 0, 1))))
 
     # --- USB-C opening (left wall)
     usb = (cq.Workplane("YZ").rect(USB_W, USB_H).extrude(WALL + 2)
@@ -356,20 +375,47 @@ def build_bezel(body, cavity):
     return bezel.union(tongue).union(shoulder)
 
 
-CAP_D = 7.6
+CAP_HOLE_D = 8.0                            # D-pad holes in the rear shell (as printed)
+CAP_D = 7.0                                 # cap shaft: 0.5 mm/side in the hole, since the
+                                            # switch, not the hole, locates the cap
+CAP_FLANGE_D, CAP_FLANGE_T = 8.8, 0.6       # inside the wall; keeps the cap captive
+CAP_FLANGE_GAP = 0.9                        # flange -> wall at rest, so the switch isn't preloaded
+                                            # (0.3 held the buttons down on the printed prototype)
+CAP_PROUD = 1.2                             # cap face stands this far out of the rear wall
+# Friction fit onto the 6 x 6 mm tact switch plunger (round, 3.5 mm, 3.6 mm above the body).
+# The socket floor rests on the plunger tip; friction only resists pulling off.
+# FDM prints small vertical holes ~0.1-0.2 mm undersize, which gives the interference;
+# if the cap is loose go to 3.4, if it won't go on / splits go to 3.6.
+CAP_SOCKET_D = 3.5
+CAP_SOCKET_DEPTH = 2.2
+CAP_STEM_D = 6.0
 
 
 def build_cap():
-    """D-pad button cap, modelled at the origin with its outer face at z=0 (print 5)."""
-    out = ZB - 1.2                                      # cap face proud of the rear wall
-    flange_z = ZB + WALL + GUIDE                        # sits on the inside of the guide block
-    tip = BUTTON_TOP - 0.2
+    """D-pad button cap, in device z at x=y=0 (print 5, rear face down on the bed).
+
+    Press the caps onto SW1-SW5 before fitting the board into the rear shell.
+    """
+    out = ZB - CAP_PROUD                                # cap face proud of the rear wall
+    flange_z = ZB + WALL + GUIDE + CAP_FLANGE_GAP       # flange face, just inside the wall
+    tip = BUTTON_TOP + CAP_SOCKET_DEPTH                 # stem end, above the switch body
     cap = cq.Workplane("XY").circle(CAP_D / 2).extrude(flange_z - out)
     cap = cap.faces("<Z").edges().fillet(0.8)
-    cap = cap.union(cq.Workplane("XY").circle(4.4).extrude(1.2).translate((0, 0, flange_z - out)))
-    if tip - flange_z - 1.2 > 0.05:
-        cap = cap.union(cq.Workplane("XY").circle(2.5).extrude(tip - flange_z - 1.2)
-                        .translate((0, 0, flange_z - out + 1.2)))
+    cap = cap.union(cq.Workplane("XY").circle(CAP_FLANGE_D / 2).extrude(CAP_FLANGE_T)
+                    .translate((0, 0, flange_z - out)))
+    stem_z = flange_z + CAP_FLANGE_T
+    if BUTTON_TOP - stem_z < 0.8:
+        raise ValueError("Not enough room between the flange and the switch for the socket floor")
+    cap = cap.union(cq.Workplane("XY").circle(CAP_STEM_D / 2).extrude(tip - stem_z)
+                    .translate((0, 0, stem_z - out)))
+    socket = (cq.Workplane("XY").circle(CAP_SOCKET_D / 2).extrude(CAP_SOCKET_DEPTH + 0.1)
+              .translate((0, 0, BUTTON_TOP - out)))
+    cap = cap.cut(socket)
+    try:                                                # lead-in so it starts on the plunger
+        cap = cap.faces(">Z").edges("not %LINE").edges(
+            cq.selectors.RadiusNthSelector(0)).chamfer(0.3)
+    except Exception:
+        pass
     return cap.translate((0, 0, out))                  # now in device z, at x=y=0
 
 
@@ -469,12 +515,28 @@ def check_assembly(parts):
               + [cap.val() for cap in caps.values()])
     check("battery/electronics", battery(), electronics + spacers + [c.val() for c in caps.values()])
     for name, cap in caps.items():
-        check(f"cap_{name}/rest", cap, electronics + spacers
+        # The socket wall gripping the plunger is the friction fit, so open the bore
+        # 0.3 mm/side for the rest check; the socket floor and stem are still checked.
+        x, y = BUTTONS[name]
+        bore = cyl_z(x, y, CAP_SOCKET_D + 0.6, BUTTON_TOP, BUTTON_TOP + CAP_SOCKET_DEPTH + 0.1)
+        check(f"cap_{name}/rest", cap.cut(bore), electronics + spacers
               + [c.val() for n, c in caps.items() if n != name])
         # Switch contact during pressing is intentional; check the moving cap against
         # the enclosure and spacers, rather than treating actuation as a collision.
         check(f"cap_{name}/pressed", cap.translate((0, 0, 0.6)),
               [parts["rear_shell"].val(), parts["front_bezel"].val(), batt] + spacers)
+    # A 2.5 mm hex key through the BOOT hole must reach the actuator and touch nothing else.
+    def is_boot(s):
+        b = s.BoundingBox()
+        return (b.xmin < BOOT_X < b.xmax and b.ymin < BOOT_Y < b.ymax
+                and abs(b.zmin - BOOT_TOP) < 0.1 and b.xlen < 6 and b.ylen < 6)
+    boot = [s for s in el["feather"] if is_boot(s)]
+    key = cyl_z(BOOT_X, BOOT_Y, 2.5, ZB - 5, BOOT_TOP + 0.2)
+    check("boot_key", key, [parts["rear_shell"].val()]
+          + [s for s in electronics if not any(s is b for b in boot)])
+    if len(boot) != 1 or key.val().intersect(boot[0]).Volume() < 0.1:
+        reports["boot_key"].append("key does not land on the BOOT actuator")
+        print("boot_key: key does not land on the BOOT actuator")
     for i, spacer in enumerate(spacers):
         check(f"spacer_{i}/electronics", cq.Workplane(obj=spacer), electronics)
     with open(os.path.join(OUT, "fit_check.json"), "w", encoding="utf-8") as f:
