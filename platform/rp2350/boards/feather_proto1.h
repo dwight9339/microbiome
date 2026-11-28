@@ -25,7 +25,9 @@
 #define LCD_PIN_RST    6
 #define LCD_PIN_BL     4
 
-#define LCD_MADCTL     0xA8
+/* 0x68 = MV|MX|BGR: landscape, rotated 180 degrees from the 0xA8 module default
+ * so the image is upright with the panel mounted in the prototype 1 enclosure. */
+#define LCD_MADCTL     0x68
 #define LCD_INVERT     1
 
 #define BTN_PIN_UP     1
