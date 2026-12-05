@@ -22,7 +22,7 @@
 #endif
 
 #define MB_PACK_MAGIC   0x4B50424Du /* "MBPK" */
-#define MB_PACK_VERSION 4u   /* 3: OCCLUDERS section, 4: MOTIONS */
+#define MB_PACK_VERSION 5u   /* 3: OCCLUDERS section, 4: MOTIONS, 5: actor colliders */
 
 enum {
     MB_SEC_WORLD = 0,
@@ -155,7 +155,8 @@ typedef struct {
     uint16_t despawn_cond;   /* 0 = never (NB: not "always") */
     uint16_t lifetime_s;     /* 0 = unlimited */
     uint16_t flags;
-    uint16_t reserved;
+    uint8_t  collider_w;     /* footprint ellipse around the feet, px; 0 = none */
+    uint8_t  collider_d;     /* its depth (along y), px; 0 = none */
 } mb_pk_actor_t;
 
 enum {

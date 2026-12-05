@@ -428,6 +428,10 @@
         "faces": { "enum": ["left", "right"], "description": "Direction the art faces (default right)." },
         "tags": { "$ref": "#/$defs/nameOrList", "description": "Free-form, at most 32 per pack." },
         "lane": { "type": "string" },
+        "collider": {
+          "description": "Footprint [width, depth] in px: an ellipse centred on the feet. Actors with colliders walk around each other instead of through.",
+          "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 255 }, "minItems": 2, "maxItems": 2
+        },
         "speed": { "type": "number", "minimum": 0, "description": "px/s" },
         "anims": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/anim" } },
         "states": {

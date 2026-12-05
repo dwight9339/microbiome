@@ -264,7 +264,13 @@ static void write_pack_json(void) {
             jsep((int)s);
             jstr(mb_str(e, e->states[ad->state_first + s].name_str));
         }
-        jraw("]}");
+        jraw("]"); jraw(","); jkey("collider");
+        if (ad->collider_w && ad->collider_d) {
+            jraw("["); jint(ad->collider_w); jraw(","); jint(ad->collider_d); jraw("]");
+        } else {
+            jraw("null");
+        }
+        jraw("}");
     }
     jraw("]");
 

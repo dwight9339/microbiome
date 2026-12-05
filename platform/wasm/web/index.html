@@ -195,6 +195,12 @@ function drawOverlay(state) {
     octx.strokeStyle = octx.fillStyle = css("--ov-actor");
     octx.lineWidth = a.id === selected ? 3 : 1;
     octx.strokeRect(x + 0.5, y + 0.5, w, h);
+    const col = engine.info.actors[a.type].collider;
+    if (col) {
+      octx.beginPath();
+      octx.ellipse(X(a.x), Y(a.y), (col[0] / 2) * s, (col[1] / 2) * s, 0, 0, Math.PI * 2);
+      octx.stroke();
+    }
     octx.fillText(`${a.name}: ${a.state}`, x, y - 4);
     if (a.id === selected) {
       octx.setLineDash([3, 3]);

@@ -43,8 +43,10 @@ mb_add_pack(forest ${CMAKE_SOURCE_DIR}/packs/forest ${CMAKE_BINARY_DIR}/forest.m
 mb_add_pack(glade ${CMAKE_SOURCE_DIR}/packs/glade ${CMAKE_BINARY_DIR}/glade.mbp)
 mb_add_pack(tests-occlusion ${CMAKE_SOURCE_DIR}/tests/packs/occlusion ${CMAKE_BINARY_DIR}/tests-occlusion.mbp)
 mb_add_pack(tests-motion ${CMAKE_SOURCE_DIR}/tests/packs/motion ${CMAKE_BINARY_DIR}/tests-motion.mbp)
+mb_add_pack(tests-collision ${CMAKE_SOURCE_DIR}/tests/packs/collision ${CMAKE_BINARY_DIR}/tests-collision.mbp)
 add_custom_target(packs ALL DEPENDS ${CMAKE_BINARY_DIR}/forest.mbp ${CMAKE_BINARY_DIR}/glade.mbp
-                                    ${CMAKE_BINARY_DIR}/tests-occlusion.mbp ${CMAKE_BINARY_DIR}/tests-motion.mbp)
+                                    ${CMAKE_BINARY_DIR}/tests-occlusion.mbp ${CMAKE_BINARY_DIR}/tests-motion.mbp
+                                    ${CMAKE_BINARY_DIR}/tests-collision.mbp)
 
 # ---- tests -----------------------------------------------------------------
 enable_testing()
@@ -66,6 +68,9 @@ add_test(NAME occlusion COMMAND occlusion_test ${CMAKE_BINARY_DIR}/tests-occlusi
 add_executable(motion_test tests/motion_test.c)
 target_link_libraries(motion_test PRIVATE mb_core)
 add_test(NAME motion COMMAND motion_test ${CMAKE_BINARY_DIR}/tests-motion.mbp)
+add_executable(collision_test tests/collision_test.c)
+target_link_libraries(collision_test PRIVATE mb_core)
+add_test(NAME collision COMMAND collision_test ${CMAKE_BINARY_DIR}/tests-collision.mbp)
 add_test(NAME render_night_snow
          COMMAND mbsnap ${CMAKE_BINARY_DIR}/forest.mbp ${CMAKE_BINARY_DIR}/test-night.png
                  --time 22:00 --set weather=precip --set season=winter)
