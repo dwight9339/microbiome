@@ -9,6 +9,7 @@
 #define MB_AF_FACE_LEFT 0x01u
 #define MB_AF_LEAVING   0x02u
 #define MB_AF_ARRIVED   0x04u
+#define MB_AF_GHOST     0x08u  /* gave up waiting: walks through other actors */
 
 /* ---- rng (xorshift32) --------------------------------------------------- */
 static inline uint32_t mb_rand(mb_engine_t *e) {

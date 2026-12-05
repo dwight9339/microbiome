@@ -25,7 +25,7 @@ except ImportError as exc:  # pragma: no cover
     sys.exit(f"packc needs PyYAML and Pillow: pip install pyyaml pillow ({exc})")
 
 MAGIC = 0x4B50424D
-VERSION = 4
+VERSION = 5
 
 SECTIONS = [
     "world", "palettes", "images", "layers", "anims", "frames", "actors", "states",
@@ -43,7 +43,7 @@ FMT = {
     "layers":    "<HHhhhhI",
     "anims":     "<HHHH",
     "frames":    "<H",
-    "actors":    "<IIHHHhhHHBBHBBHHHH",
+    "actors":    "<IIHHHhhHHBBHBBHHHBB",
     "states":    "<IHBBHHHBBI",
     "next":      "<BBH",
     "reactions": "<IHBB",
@@ -712,10 +712,21 @@ class Builder:
         speed = float(a.get("speed", 16))
         flags = ACTOR_FACES_LEFT if a.get("faces") == "left" else 0
         tags = self.mask(self.tags, a.get("tags"), "tag", where)
+        cw = cd = 0
+        if a.get("collider") is not None:
+            col = a["collider"]
+            if not isinstance(col, list) or len(col) != 2:
+                fail(where, "collider must be [width, depth] in px")
+            cw, cd = (int(v) for v in col)
+            if not (1 <= cw <= 255 and 1 <= cd <= 255):
+                fail(where, "collider width and depth must be 1..255 px")
+            if lane == NO_LANE:
+                self.warnings.append(f"{where}: collider without a lane: it can't step round anything")
         self.rows["actors"].append((
             self.string(name), tags, img, fw, fh, int(anchor[0]), int(anchor[1]),
             round(speed * 16), state_first, len(names), lane, react_first,
-            len(self.rows["reactions"]) - react_first, leave, despawn, min(lifetime, 65535), flags, 0))
+            len(self.rows["reactions"]) - react_first, leave, despawn, min(lifetime, 65535), flags,
+            cw, cd))
         self.actor_names.append(name)
 
     def build(self, spec: dict):

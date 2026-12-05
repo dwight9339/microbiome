@@ -41,7 +41,9 @@ export interface PackInfo {
   lcd565: boolean;
   /** Built-ins (minute, hour, month, day) first, then the pack's, in order. */
   vars: { name: string; labels: string[] }[];
-  actors: { name: string; states: string[] }[];
+  /** collider: footprint [width, depth] in world px, an ellipse centred on
+   *  the feet; null if the actor has none. */
+  actors: { name: string; states: string[]; collider: [number, number] | null }[];
   /** In pack.yaml order. */
   spawns: { actor: string }[];
   layers: { name: string; size: [number, number]; front: boolean }[];
