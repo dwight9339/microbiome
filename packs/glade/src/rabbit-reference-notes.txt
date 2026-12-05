@@ -1,0 +1,23 @@
+Reference: packs/glade/src/rabbit-reference.png (side view facing right, real transparency).
+
+Base sprite: packs/glade/art/rabbit-base.png, one 26x24 frame; the rabbit itself is 19x20,
+feet on the bottom row, with 4 px headroom and 3-4 px either side for hop frames.
+It was the starting point for art/bunny.aseprite, which is cleaned up and animated;
+art/rabbit.png is that file exported as a horizontal strip (frames listed in pack.yaml).
+
+Size study: 16, 20 and 24 px cells, compared standing beside the fox in the clearing.
+20 px reads as a rabbit next to the fox (ear tips about two-thirds of the fox's height);
+16 px loses the eye and ears, 24 px starts to rival the fox.
+
+Colour: the animal/rabbit ramp is a cool grey-brown left from the placeholder and turns
+the warm tan reference grey. The deer ramp matches it; adding the rabbit ramp keeps a few
+greyer shades on the legs and feet. Checked in mbsnap at 10:00 and 18:40: it stays readable
+against the dirt path. For the grey look instead, use --groups animal/rabbit,animal/cream,animal/ink.
+--outline sel was tried and is far heavier than the fox (no outline); not used.
+The cleanup in bunny.aseprite adds animal/bird-red for the inner ears and nose.
+
+Reproduce the base:
+python3 tools/sprite_from_ref.py packs/glade/palette.gpl packs/glade/src/rabbit-reference.png -o packs/glade/art/rabbit-base.png --cell 26x24 --fit 20x20 --groups animal/deer,animal/rabbit,animal/cream,animal/ink --method average --preview build/rabbit-preview.png --scene packs/glade/src/scene.png --at 300,190
+
+Export the sheet after editing bunny.aseprite:
+aseprite -b packs/glade/art/bunny.aseprite --sheet packs/glade/art/rabbit.png --sheet-type horizontal
