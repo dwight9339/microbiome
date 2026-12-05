@@ -169,6 +169,47 @@ actors:
     despawn_when: {phase: night}
     lifetime: 4m
 
+  # Frames (art/fox.aseprite): 0 stand, 1 stand ear swivel, 2-4 sniff (head
+  # down to the ground), 5 sit, 6 sit ear swivel, 7-11 walk, 12-14 lying down
+  # (14 = lying), 15 lying ear swivel. The ear swivels are one-frame
+  # micro-states that hand back to stand/sit/lay; lie_down and get_up play the
+  # 12-14 transition forwards and back.
+  fox:
+    sheet: art/fox.png
+    frame: [56, 30]
+    tags: [predator]
+    lane: ground
+    speed: 24
+    anims:
+      walk:       {frames: 7-11, fps: 8}
+      stand:      {frames: [0], fps: 1}
+      stand_ears: {frames: [1], fps: 1}
+      sniff:      {frames: [2, 3, 4, 3, 4, 3, 4, 2], frame: 250ms, loop: false}  # = 2s, the state's duration
+      lap:        {frames: [3, 4], frame: 400ms}
+      sit:        {frames: [5], fps: 1}
+      sit_ears:   {frames: [6], fps: 1}
+      lie_down:   {frames: [12, 13, 14], frame: 250ms, loop: false}
+      lay:        {frames: [14], fps: 1}
+      lay_ears:   {frames: [15], fps: 1}
+      get_up:     {frames: [13, 12], frame: 250ms, loop: false}
+    states:
+      walk:       {move: wander, duration: [5s, 12s], next: {stand: 3, walk: 1, drink: 1}}
+      stand:      {duration: [2s, 6s], next: {stand: 2, stand_ears: 2, sniff: 2, sit: 1, lie_down: 1, walk: 3}}
+      stand_ears: {duration: [0.6s, 1.5s], next: stand}
+      sniff:      {duration: 2s, next: {stand: 1, walk: 2}}
+      sit:        {duration: [4s, 10s], next: {sit: 2, sit_ears: 2, stand: 1}}
+      sit_ears:   {duration: [0.6s, 1.5s], next: sit}
+      lie_down:   {duration: 750ms, next: lay}          # 3 frames x 250ms
+      lay:        {duration: [8s, 20s], next: {lay: 2, lay_ears: 2, get_up: 1}}
+      lay_ears:   {duration: [0.6s, 1.5s], next: lay}
+      get_up:     {duration: 500ms, next: stand}        # 2 frames x 250ms
+      drink:      {anim: walk, move: seek drink, next: lap}
+      lap:        {duration: [3s, 6s], next: walk}
+      leave:      {anim: walk, move: exit}
+    leave: leave
+    despawn_when: {phase: day}
+    lifetime: 5m
+
   owl:
     sheet: art/owl.png
     frame: [16, 16]
@@ -218,6 +259,7 @@ actors:
 spawns:
   - {actor: deer,     when: {phase: [dawn, day, dusk]}, weight: 3, max: 2, count: [1, 2], cooldown: 90s}
   - {actor: rabbit,   when: {phase: [dawn, day, dusk]}, weight: 4, max: 3, count: [1, 2], cooldown: 30s, enter: place burrow}
+  - {actor: fox,      when: {phase: [dusk, night, dawn]}, weight: 2, max: 1, cooldown: 3m}
   - {actor: owl,      when: {phase: night}, weight: 2, max: 1, cooldown: 5m}
   - {actor: songbird, when: {phase: [dawn, day], weather: [clear, cloudy]}, weight: 3, max: 4, count: [2, 4], cooldown: 60s}
 
