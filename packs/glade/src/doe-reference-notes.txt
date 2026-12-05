@@ -1,0 +1,18 @@
+Reference: packs/glade/src/doe-reference.png (side view facing right, pale backdrop #fcf7f2,
+same style as the buck's art/generated_deer.png, spotted coat included).
+
+Base sprite: packs/glade/art/doe-base.png, one 80x80 frame like the buck's; the doe itself is
+57x64, feet on the bottom row, with 16 px headroom and 11-12 px either side for head and leg
+movement.
+
+Size study: fits of 60 and 64 px tall, compared standing beside the buck (about 68 px ear tip to
+hoof without antlers), fox and rabbit in the clearing. At 60 px she reads as a fawn next to the
+buck; at 64 px, as a doe.
+
+Colour: the buck's ramps (animal/deer, animal/cream, animal/ink), 7 colours used. The pale
+backdrop didn't eat the cream tail or throat: backdrop removal kept both whole.
+--method mode was chosen over average: crisper spots and a dark pupil in the eye; average
+softened the eye to brown. No outline, matching the buck and fox.
+
+Reproduce the base:
+python3 tools/sprite_from_ref.py packs/glade/palette.gpl packs/glade/src/doe-reference.png -o packs/glade/art/doe-base.png --cell 80x80 --fit 64x64 --groups animal/deer,animal/cream,animal/ink --method mode --preview build/doe-preview.png --scene packs/glade/src/scene.png --at 300,200
