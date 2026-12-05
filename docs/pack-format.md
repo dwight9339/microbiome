@@ -309,6 +309,7 @@ actors:
     faces: right                # direction the art faces
     tags: [prey, large]         # free-form, ≤ 32 per pack
     lane: ground
+    collider: [20, 6]           # footprint [width, depth] px; omit to walk through others
     speed: 14                   # px/s
     anims:
       walk:  {frames: 0-3, fps: 6}            # or frame: 160ms
@@ -343,6 +344,25 @@ actors:
 
 `exit` walks off the nearest world edge, and `flee` runs off the edge away
 from whatever triggered the reaction. Both despawn the actor on arrival.
+
+### Colliders
+
+`collider: [width, depth]` gives the actor a footprint: an ellipse that size,
+in px, centred on its feet. Width runs along x; depth runs along y, which
+is distance from the viewer, so keep it small (4 to 8 px for a deer)
+or animals standing one behind the other will keep apart too.
+An actor with a collider walks round any other actor that has one, and
+the planner treats that actor like a small obstacle. When two walkers meet
+head on, one steps aside and the other waits. Nobody gets pushed: an
+animal standing still stays put, and only the one walking moves round it.
+
+If another actor stands on the spot it's heading for (a drinking spot, a
+burrow), the walker stops next to them, which counts as arriving. If it is
+blocked for about a second it gives up and stops where it is. A waiting
+walker allows 4 s. An actor on its way out (`exit`, `flee`) never stops:
+when it gives up, it walks through others for the rest of that state.
+Actors without a collider ignore all of this. Group spawns at a place are
+spread a collider's width apart.
 
 ### Reactions
 

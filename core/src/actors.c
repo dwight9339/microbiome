@@ -35,13 +35,23 @@ static void lane_y_range(const mb_engine_t *e, const mb_pk_actor_t *ad, int32_t 
  * Ellipses are tested in doubled, scaled coordinates so everything stays
  * integer: a point is inside when u^2 + v^2 < r^2 with
  * u = (2x - x0 - x1) * h, v = (2y - y0 - y1) * w, r = w * h. Obstacle sides are
- * capped at MB_OBSTACLE_MAX_SIZE, which keeps every product below 2^62. */
+ * capped at MB_OBSTACLE_MAX_SIZE, which keeps every product below 2^62. The
+ * same tests serve other actors' footprints (see actor_box), which are
+ * smaller still. */
 
-#define OB_PAD 2 /* detour corners sit this far outside an obstacle's box */
-#define MAX_NODES (2 + 4 * MB_MAX_OBSTACLES)
+/* The box an ellipse is inscribed in, world px. */
+typedef struct { int32_t x0, y0, x1, y1; } box_t;
+
+#define OB_PAD 2       /* detour corners sit this far outside an obstacle's box */
+#define ROUTE_ACTORS 4 /* other actors a route may go round */
+#define MAX_BOXES (MB_MAX_OBSTACLES + ROUTE_ACTORS)
+#define MAX_NODES (2 + 4 * MAX_BOXES)
+_Static_assert(MAX_NODES <= 64, "route nodes must fit the 64-bit done mask");
+
+static box_t ob_box(const mb_pk_obstacle_t *ob) { return (box_t){ob->x0, ob->y0, ob->x1, ob->y1}; }
 
 /* The edge counts as inside, so paths can't skim along the water's top row. */
-static bool ob_contains(const mb_pk_obstacle_t *ob, int32_t x, int32_t y) {
+static bool box_contains(const box_t *ob, int32_t x, int32_t y) {
     if (x < ob->x0 || x > ob->x1 || y < ob->y0 || y > ob->y1) return false;
     int64_t w = ob->x1 - ob->x0, h = ob->y1 - ob->y0, r = w * h;
     int64_t u = (2 * (int64_t)x - ob->x0 - ob->x1) * h, v = (2 * (int64_t)y - ob->y0 - ob->y1) * w;
@@ -67,74 +77,181 @@ static bool seg_hits_ellipse(int32_t x0, int32_t y0, int32_t x1, int32_t y1,
 /* Does walking straight from a to b cross the obstacle? Endpoints may sit on
  * the shore, but the rest of the walk keeps 1 px clear of it, so fixed-point
  * drift along a near-tangent path can't dip in. */
-static bool ob_blocks(const mb_pk_obstacle_t *ob, int32_t ax, int32_t ay, int32_t bx, int32_t by) {
-    return ob_contains(ob, ax, ay) || ob_contains(ob, bx, by) ||
+static bool box_blocks(const box_t *ob, int32_t ax, int32_t ay, int32_t bx, int32_t by) {
+    return box_contains(ob, ax, ay) || box_contains(ob, bx, by) ||
            seg_hits_ellipse(ob->x0 - 1, ob->y0 - 1, ob->x1 + 1, ob->y1 + 1, ax, ay, bx, by);
 }
 
 static bool in_obstacle(const mb_engine_t *e, uint8_t lane, int32_t x, int32_t y) {
-    for (uint32_t i = 0; i < e->n_obstacles; i++)
-        if (e->obstacles[i].lane == lane && ob_contains(&e->obstacles[i], x, y)) return true;
+    for (uint32_t i = 0; i < e->n_obstacles; i++) {
+        box_t b = ob_box(&e->obstacles[i]);
+        if (e->obstacles[i].lane == lane && box_contains(&b, x, y)) return true;
+    }
     return false;
 }
 
-static bool path_clear(const mb_engine_t *e, uint32_t mask, int32_t ax, int32_t ay, int32_t bx, int32_t by) {
-    for (uint32_t i = 0; i < e->n_obstacles; i++)
-        if ((mask >> i & 1u) && ob_blocks(&e->obstacles[i], ax, ay, bx, by)) return false;
+static bool path_clear(const box_t *obs, int n, int32_t ax, int32_t ay, int32_t bx, int32_t by) {
+    for (int i = 0; i < n; i++)
+        if (box_blocks(&obs[i], ax, ay, bx, by)) return false;
     return true;
 }
 
 /* Move a point inside the ellipse out to its edge, along the ray from the centre. */
-static void push_out(const mb_pk_obstacle_t *ob, int32_t *x, int32_t *y) {
+static void push_out(const box_t *ob, int32_t *x, int32_t *y) {
     int64_t w = ob->x1 - ob->x0, h = ob->y1 - ob->y0, r = w * h;
     int64_t X = 2 * (int64_t)*x - ob->x0 - ob->x1, Y = 2 * (int64_t)*y - ob->y0 - ob->y1;
     uint64_t len = isqrt64((uint64_t)(X * h * X * h + Y * w * Y * w));
     if (!len) { *y = ob->y0 - 1; return; } /* dead centre: step out behind it */
     *x = (int32_t)((ob->x0 + ob->x1 + X * r / (int64_t)len) / 2);
     *y = (int32_t)((ob->y0 + ob->y1 + Y * r / (int64_t)len) / 2);
-    for (int i = 0; i < 8 && ob_contains(ob, *x, *y); i++) { /* rounding */
+    for (int i = 0; i < 8 && box_contains(ob, *x, *y); i++) { /* rounding */
         *x += (X > 0) - (X < 0);
         *y += (Y > 0) - (Y < 0);
     }
 }
 
+/* ---- colliders -------------------------------------------------------------
+ * An actor with a collider has a footprint: an ellipse collider_w x collider_d
+ * centred on its feet. Two footprints overlap when one actor's feet are
+ * inside an ellipse round the other's with the summed half-sizes, so a walker
+ * can be treated as a point and the actors in its way as ellipses, like
+ * obstacles. Only walkers check: an actor standing still never gets pushed. */
+
+#define BLOCK_REPLAN_MS 500  /* while blocked, look for a way round this often */
+#define BLOCK_GIVE_UP_MS 1000
+#define BLOCK_YIELD_MS 4000  /* waiting for another walker to go round */
+#define FLEE_GIVE_UP_MS 400  /* a fleeing animal doesn't wait long */
+#define OVERLAP_ONE (4096 * 4096)
+
+static bool has_collider(const mb_pk_actor_t *ad) { return ad->collider_w && ad->collider_d; }
+
+/* Can b get in a's way? Ghosts (actors that gave up waiting) pass through
+ * others and others through them. */
+static bool collides_with(const mb_engine_t *e, const mb_actor_t *a, const mb_actor_t *b) {
+    return b->used && b != a && !(b->flags & MB_AF_GHOST) && has_collider(def_of(e, b));
+}
+
+/* Where a's feet can't go because b stands there, rounded out to whole px. */
+static box_t actor_box(const mb_engine_t *e, const mb_actor_t *a, const mb_actor_t *b) {
+    const mb_pk_actor_t *ad = def_of(e, a), *bd = def_of(e, b);
+    int32_t hw = (ad->collider_w + bd->collider_w + 1) / 2, hd = (ad->collider_d + bd->collider_d + 1) / 2;
+    int32_t x = b->x >> 8, y = b->y >> 8;
+    return (box_t){x - hw, y - hd, x + hw + 1, y + hd + 1};
+}
+
+/* How far a's feet at (x, y), Q8, are from b's: under OVERLAP_ONE the two
+ * footprints overlap, and smaller is deeper. UINT64_MAX when well clear. */
+static uint64_t overlap(const mb_engine_t *e, const mb_actor_t *a, const mb_actor_t *b, int32_t x, int32_t y) {
+    const mb_pk_actor_t *ad = def_of(e, a), *bd = def_of(e, b);
+    int64_t w = (int64_t)(ad->collider_w + bd->collider_w) * 128; /* summed half-sizes, Q8 */
+    int64_t h = (int64_t)(ad->collider_d + bd->collider_d) * 128;
+    int64_t dx = (int64_t)x - b->x, dy = (int64_t)y - b->y;
+    if (dx <= -w || dx >= w || dy <= -h || dy >= h) return UINT64_MAX;
+    int64_t u = dx * 4096 / w, v = dy * 4096 / h;
+    return (uint64_t)(u * u + v * v);
+}
+
+/* The actor that stepping a to (x, y) would walk into, if any. A step that
+ * doesn't go deeper is allowed, so actors that start out overlapping (a group
+ * spawned together) can always move apart. */
+static const mb_actor_t *find_blocker(const mb_engine_t *e, const mb_actor_t *a, int32_t x, int32_t y) {
+    if (!has_collider(def_of(e, a)) || (a->flags & MB_AF_GHOST)) return 0;
+    for (int j = 0; j < MB_MAX_ACTORS; j++) {
+        const mb_actor_t *b = &e->actors[j];
+        if (!collides_with(e, a, b)) continue;
+        uint64_t to = overlap(e, a, b, x, y);
+        if (to < OVERLAP_ONE && to < overlap(e, a, b, a->x, a->y)) return b;
+    }
+    return 0;
+}
+
+/* ---- routing ------------------------------------------------------------- */
+
 /* Point the actor at the first waypoint of the shortest path to its target.
  * The graph is the start, the target, and the padded bounding-box corners of
- * the obstacles in its lane; the actor replans each time it reaches a corner. */
+ * the obstacles in its lane and of up to ROUTE_ACTORS other actors standing
+ * on the straight line there; the actor replans each time it reaches a
+ * corner, or when someone steps into its way. */
 static void plan_route(mb_engine_t *e, mb_actor_t *a) {
     const mb_pk_actor_t *ad = def_of(e, a);
     a->wx = a->tx;
     a->wy = a->ty;
-    if (ad->lane == MB_NO_LANE || !e->n_obstacles) return;
+    if (ad->lane == MB_NO_LANE) return;
 
     /* Plan in whole pixels and walk exactly that line (a sub-pixel offset
      * could clip an edge the plan just clears). Neither end may be inside an
      * obstacle: a target there (a drinking spot whose spread reaches into the
      * pond) moves to the shore, and so does an actor that rounding nudged in. */
     int32_t sx = a->x >> 8, sy = a->y >> 8, gx = a->tx >> 8, gy = a->ty >> 8;
-    uint32_t mask = 0;
+    box_t obs[MAX_BOXES];
+    int n = 0;
     for (uint32_t i = 0; i < e->n_obstacles; i++) {
-        const mb_pk_obstacle_t *ob = &e->obstacles[i];
-        if (ob->lane != ad->lane) continue;
-        mask |= 1u << i;
-        if (ob_contains(ob, sx, sy)) push_out(ob, &sx, &sy);
-        if (ob_contains(ob, gx, gy)) push_out(ob, &gx, &gy);
+        if (e->obstacles[i].lane != ad->lane) continue;
+        box_t ob = ob_box(&e->obstacles[i]);
+        if (box_contains(&ob, sx, sy)) push_out(&ob, &sx, &sy);
+        if (box_contains(&ob, gx, gy)) push_out(&ob, &gx, &gy);
+        obs[n++] = ob;
     }
-    a->x = Q8(sx);
-    a->y = Q8(sy);
-    a->wx = a->tx = Q8(gx);
-    a->wy = a->ty = Q8(gy);
-    if (!mask || path_clear(e, mask, sx, sy, gx, gy)) return;
 
     int32_t ylo, yhi;
     lane_y_range(e, ad, &ylo, &yhi);
+
+    /* Other actors on the way, nearest first. One that stands on the target
+     * is left out: the walk stops when it gets there (see move_actor). One
+     * the actor is already up against, with the target beyond it, can't be
+     * planned round from here, so the actor first steps straight away from
+     * it and plans again from there. */
+    int32_t ex = sx, ey = sy;
+    if (has_collider(ad) && !(a->flags & MB_AF_GHOST)) {
+        uint64_t near_d[ROUTE_ACTORS];
+        int m = 0;
+        for (int j = 0; j < MB_MAX_ACTORS; j++) {
+            const mb_actor_t *b = &e->actors[j];
+            if (!collides_with(e, a, b)) continue;
+            box_t ab = actor_box(e, a, b);
+            if (box_contains(&ab, gx, gy)) continue;
+            if (box_contains(&ab, sx, sy)) {
+                int64_t ahead = (int64_t)((b->x >> 8) - sx) * (gx - sx) + (int64_t)((b->y >> 8) - sy) * (gy - sy);
+                if (ahead > 0 && ex == sx && ey == sy) {
+                    push_out(&ab, &ex, &ey);
+                    ey = mb_clamp(ey, ylo, yhi);
+                }
+                continue;
+            }
+            if (!box_blocks(&ab, sx, sy, gx, gy)) continue;
+            int64_t dx = (b->x >> 8) - sx, dy = (b->y >> 8) - sy;
+            uint64_t d = (uint64_t)(dx * dx + dy * dy);
+            int k = m < ROUTE_ACTORS ? m++ : ROUTE_ACTORS;
+            for (; k > 0 && near_d[k - 1] > d; k--) {
+                if (k < ROUTE_ACTORS) { near_d[k] = near_d[k - 1]; obs[n + k] = obs[n + k - 1]; }
+            }
+            if (k < ROUTE_ACTORS) { near_d[k] = d; obs[n + k] = ab; }
+        }
+        n += m;
+    }
+    if (!n && ex == sx && ey == sy) return; /* nothing to go round: walk straight */
+    /* Snapping to the whole pixel can move the actor up to 1 px, which is a
+     * lot next to a footprint a few px deep: don't let it step into anyone.
+     * (A push out of an obstacle always goes ahead.) */
+    if (sx != a->x >> 8 || sy != a->y >> 8 || !find_blocker(e, a, Q8(sx), Q8(sy))) {
+        a->x = Q8(sx);
+        a->y = Q8(sy);
+    }
+    a->wx = a->tx = Q8(gx);
+    a->wy = a->ty = Q8(gy);
+    if ((ex != sx || ey != sy) && !in_obstacle(e, ad->lane, ex, ey)) {
+        a->wx = Q8(ex);
+        a->wy = Q8(ey);
+        return;
+    }
+    if (!n || path_clear(obs, n, sx, sy, gx, gy)) return;
+
     int32_t nx[MAX_NODES], ny[MAX_NODES];
-    int n = 2;
+    int nn = 2;
     nx[0] = sx; ny[0] = sy;
     nx[1] = gx; ny[1] = gy;
-    for (uint32_t i = 0; i < e->n_obstacles; i++) {
-        if (!(mask >> i & 1u)) continue;
-        const mb_pk_obstacle_t *ob = &e->obstacles[i];
+    for (int i = 0; i < n; i++) {
+        const box_t *ob = &obs[i];
         for (int c = 0; c < 4; c++) {
             int32_t cx = c & 1 ? ob->x1 + OB_PAD : ob->x0 - OB_PAD;
             /* A corner outside the lane is pulled into it: still beside the
@@ -143,12 +260,11 @@ static void plan_route(mb_engine_t *e, mb_actor_t *a) {
             int32_t cy = mb_clamp(c & 2 ? ob->y1 + OB_PAD : ob->y0 - OB_PAD, ylo, yhi);
             if (cx == sx && cy == sy) continue;
             bool buried = false;
-            for (uint32_t j = 0; j < e->n_obstacles && !buried; j++)
-                buried = (mask >> j & 1u) && ob_contains(&e->obstacles[j], cx, cy);
+            for (int j = 0; j < n && !buried; j++) buried = box_contains(&obs[j], cx, cy);
             if (buried) continue;
-            nx[n] = cx;
-            ny[n] = cy;
-            n++;
+            nx[nn] = cx;
+            ny[nn] = cy;
+            nn++;
         }
     }
 
@@ -156,16 +272,16 @@ static void plan_route(mb_engine_t *e, mb_actor_t *a) {
     uint32_t dist[MAX_NODES];
     int8_t prev[MAX_NODES];
     uint64_t done = 0;
-    for (int i = 0; i < n; i++) { dist[i] = UINT32_MAX; prev[i] = -1; }
+    for (int i = 0; i < nn; i++) { dist[i] = UINT32_MAX; prev[i] = -1; }
     dist[0] = 0;
     for (;;) {
         int u = -1;
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < nn; i++)
             if (!(done >> i & 1u) && dist[i] != UINT32_MAX && (u < 0 || dist[i] < dist[u])) u = i;
         if (u < 0 || u == 1) break;
         done |= 1ull << u;
-        for (int v = 1; v < n; v++) {
-            if (done >> v & 1u || !path_clear(e, mask, nx[u], ny[u], nx[v], ny[v])) continue;
+        for (int v = 1; v < nn; v++) {
+            if (done >> v & 1u || !path_clear(obs, n, nx[u], ny[u], nx[v], ny[v])) continue;
             int64_t dx = nx[v] - nx[u], dy = ny[v] - ny[u];
             uint32_t d = dist[u] + isqrt64((uint64_t)(dx * dx + dy * dy));
             if (d < dist[v]) { dist[v] = d; prev[v] = (int8_t)u; }
@@ -228,7 +344,8 @@ static void enter_state(mb_engine_t *e, mb_actor_t *a, uint8_t s) {
     a->state_ms = 0;
     a->anim_ms = 0;
     a->anim_frame = 0;
-    a->flags &= (uint8_t)~MB_AF_ARRIVED;
+    a->flags &= (uint8_t)~(MB_AF_ARRIVED | MB_AF_GHOST);
+    a->blocked_ms = 0;
     const mb_pk_state_t *st = mb_actor_state(e, a);
     uint32_t lo = st->dur_min_ds, hi = st->dur_max_ds;
     a->state_dur_ms = (uint32_t)mb_rand_range(e, (int32_t)lo, (int32_t)hi) * 100u;
@@ -337,7 +454,7 @@ static void spawn_one(mb_engine_t *e, uint16_t rule, int nth) {
     case MB_ENTER_PLACE: {
         int p = find_place(e, 1u << (sp->enter_param & 31));
         if (p >= 0) {
-            x = e->places[p].x + nth * 6;
+            x = e->places[p].x + nth * (has_collider(ad) ? ad->collider_w + 2 : 6);
             y = e->places[p].y;
             break;
         }
@@ -422,6 +539,45 @@ static void check_reactions(mb_engine_t *e, mb_actor_t *a) {
     }
 }
 
+static void stop_here(mb_actor_t *a) {
+    a->tx = a->wx = a->x;
+    a->ty = a->wy = a->y;
+    a->flags |= MB_AF_ARRIVED;
+    a->blocked_ms = 0;
+}
+
+static bool is_walking(const mb_engine_t *e, const mb_actor_t *b) {
+    return mb_actor_state(e, b)->move != MB_MOVE_IDLE && !(b->flags & MB_AF_ARRIVED);
+}
+
+/* b is in a's way. If b stands on a's target, a has arrived as near as it
+ * can. Otherwise a waits for b to move or finds a way round, and gives up
+ * after a while: it stops where it is, or, if it's on its way out of the
+ * world, walks through rather than never leave. */
+static void on_blocked(mb_engine_t *e, mb_actor_t *a, const mb_pk_state_t *st, const mb_actor_t *b, uint32_t dt_ms) {
+    bool leaving = st->move == MB_MOVE_EXIT || st->move == MB_MOVE_FLEE;
+    box_t bb = actor_box(e, a, b);
+    if (!leaving && box_contains(&bb, a->tx >> 8, a->ty >> 8)) { stop_here(a); return; }
+
+    /* Two walkers in each other's way: the one in the later slot goes round
+     * and the other waits, so they don't both step aside the same way. */
+    bool yield = b > a && is_walking(e, b);
+    uint32_t was = a->blocked_ms, now = was + dt_ms;
+    uint32_t limit = st->move == MB_MOVE_FLEE ? FLEE_GIVE_UP_MS : yield ? BLOCK_YIELD_MS : BLOCK_GIVE_UP_MS;
+    if (now >= limit) {
+        if (leaving) {
+            a->flags |= MB_AF_GHOST;
+            a->blocked_ms = 0;
+        } else {
+            stop_here(a);
+        }
+        return;
+    }
+    a->blocked_ms = (uint16_t)now;
+    if (yield) return;
+    if (!was || was / BLOCK_REPLAN_MS != now / BLOCK_REPLAN_MS) plan_route(e, a);
+}
+
 static void move_actor(mb_engine_t *e, mb_actor_t *a, const mb_pk_state_t *st, uint32_t dt_ms) {
     const mb_pk_actor_t *ad = def_of(e, a);
     if (a->x == a->tx && a->y == a->ty) { a->flags |= MB_AF_ARRIVED; return; }
@@ -431,14 +587,17 @@ static void move_actor(mb_engine_t *e, mb_actor_t *a, const mb_pk_state_t *st, u
     int64_t step = speed * dt_ms / 1000;
     if (step < 1) step = 1;
     uint64_t dist = isqrt64((uint64_t)(dx * dx + dy * dy));
-    if (dist <= (uint64_t)step) {
-        a->x = a->wx;
-        a->y = a->wy;
+    bool reach = dist <= (uint64_t)step;
+    int32_t nx = reach ? a->wx : a->x + (int32_t)(dx * step / (int64_t)dist);
+    int32_t ny = reach ? a->wy : a->y + (int32_t)(dy * step / (int64_t)dist);
+    const mb_actor_t *b = find_blocker(e, a, nx, ny);
+    if (b) { on_blocked(e, a, st, b, dt_ms); return; }
+    a->blocked_ms = 0;
+    a->x = nx;
+    a->y = ny;
+    if (reach) {
         if (a->x == a->tx && a->y == a->ty) a->flags |= MB_AF_ARRIVED;
         else plan_route(e, a); /* reached a detour corner: on to the next leg */
-    } else {
-        a->x += (int32_t)(dx * step / (int64_t)dist);
-        a->y += (int32_t)(dy * step / (int64_t)dist);
     }
     if (dx < -128) a->flags |= MB_AF_FACE_LEFT;
     else if (dx > 128) a->flags &= (uint8_t)~MB_AF_FACE_LEFT;

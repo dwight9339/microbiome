@@ -128,6 +128,14 @@ All of this is driven by pack data:
 - **Obstacles** are ellipses in a lane (a pond). Walkers route around them
   over a tiny visibility graph (start, target, and the corners of each
   obstacle's box). They follow the first leg and replan at each corner.
+- **Colliders** are actor footprints: an ellipse round the feet. A walker
+  treats another actor's footprint, grown by its own, as a small obstacle.
+  Planning includes the few nearest ones on the straight line to its
+  target, and each step is checked against all of them. A blocked walker
+  replans, or waits if the other walker will go round instead (the later
+  slot goes round). If the other stands on its target, it has arrived. If
+  it is still blocked after a second, it stops, or walks through if it's
+  leaving the world. Standing actors are never pushed.
 - **Occluders** let actors pass behind painted scenery (a boulder, a trunk):
   a cropped 0/1 mask plus the y where the object meets the ground. When an
   actor's feet are above that base, its pixels under the mask are skipped, so

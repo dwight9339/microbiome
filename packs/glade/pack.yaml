@@ -126,6 +126,7 @@ actors:
     frame: [32, 32]
     tags: [prey, large]
     lane: ground
+    collider: [20, 6]  # footprint [w, d]: walks round other animals
     speed: 14
     anims:
       walk:  {frames: 0-3, fps: 6}
@@ -155,6 +156,7 @@ actors:
     frame: [26, 24]
     tags: [prey, small]
     lane: ground
+    collider: [12, 4]
     speed: 20
     anims:
       hop:         {frames: 8-11, fps: 10}
@@ -192,6 +194,7 @@ actors:
     frame: [56, 30]
     tags: [predator]
     lane: ground
+    collider: [34, 6]
     speed: 24
     anims:
       walk:       {frames: 7-11, fps: 8}

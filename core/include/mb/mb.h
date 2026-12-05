@@ -133,6 +133,7 @@ typedef struct {
     uint16_t spawn_rule;
     uint16_t id;
     uint16_t calm_ms;       /* reactions suppressed while > 0 */
+    uint16_t blocked_ms;    /* how long another actor has been in the way */
     uint8_t  used;
     uint8_t  state;         /* local state index */
     uint8_t  anim_frame;

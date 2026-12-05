@@ -207,6 +207,19 @@ int main(int argc, char **argv) {
                 if (!mb_actor_info(&eng, i, &ai)) continue;
                 SDL_Rect r = {ai.sx, ai.sy, ai.w, ai.h};
                 SDL_RenderDrawRect(ren, &r);
+                /* footprint: an ellipse round the feet */
+                const mb_pk_actor_t *ad = &eng.actor_defs[ai.type];
+                if (ad->collider_w && ad->collider_d) {
+                    int cx, cy;
+                    mb_world_to_display(&eng, ai.x, ai.y, &cx, &cy);
+                    float rx = ad->collider_w * eng.scale / 2.0f, ry = ad->collider_d * eng.scale / 2.0f;
+                    SDL_FPoint pts[25];
+                    for (int k = 0; k <= 24; k++) {
+                        float t = k * 6.2831853f / 24;
+                        pts[k] = (SDL_FPoint){cx + rx * SDL_cosf(t), cy + ry * SDL_sinf(t)};
+                    }
+                    SDL_RenderDrawLinesF(ren, pts, 25);
+                }
             }
             SDL_SetRenderDrawColor(ren, 0, 255, 255, 255);
             for (uint32_t i = 0; i < eng.n_places; i++) {
