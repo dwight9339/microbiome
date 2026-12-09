@@ -121,27 +121,44 @@ occlusion:
 # Actors. States are a weighted, randomized state machine; the first state is
 # the initial one. Art faces right unless `faces: left`.
 actors:
+  # Frames (art/doe.aseprite): 0 stand, 1 near ear swivel, 2 far ear swivel,
+  # 3 blink, 4-5 alert (head up, ears turning), 6-7 head going down, 8-10
+  # grazing (10 with a tail twitch), 11-12 lead-in from a standstill, 13-16
+  # walk loop. The walk moves a planted hoof 5 px a frame, so fps = speed / 5.
   deer:
-    sheet: art/deer.png
-    frame: [32, 32]
+    sheet: art/doe.png
+    frame: [80, 80]
     tags: [prey, large]
     lane: ground
-    collider: [20, 6]  # footprint [w, d]: walks round other animals
-    speed: 14
+    collider: [38, 6]  # footprint [w, d]: walks round other animals
+    speed: 30
     anims:
-      walk:  {frames: 0-3, fps: 6}
-      graze: {frames: 4-5, frame: 600ms}
-      alert: {frames: [6], fps: 1}
-      run:   {frames: 7-9, fps: 12}
+      walk:      {frames: 13-16, fps: 6}
+      run:       {frames: 13-16, fps: 21}   # the walk sped up for flee (3.5x), until there's a run
+      stand:     {frames: [0], fps: 1}
+      ear_near:  {frames: [1], fps: 1}
+      ear_far:   {frames: [2], fps: 1}
+      blink:     {frames: [3], fps: 1}
+      alert:     {frames: [4, 5], frame: 700ms}
+      head_down: {frames: [6, 7], frame: 200ms, loop: false}
+      head_up:   {frames: [7, 6], frame: 200ms, loop: false}
+      graze:     {frames: [8, 9, 8, 9, 8, 10], frame: 400ms}
     states:
-      wander: {anim: walk, move: wander, duration: [6s, 14s], next: {graze: 3, drink: 1, wander: 1}}
-      graze:  {anim: graze, duration: [5s, 12s], next: {wander: 2, graze: 1, look: 1}}
-      look:   {anim: alert, duration: [1s, 3s], next: {graze: 1, wander: 1}}
-      drink:  {anim: walk, move: seek drink, next: sip}
-      sip:    {anim: graze, duration: [4s, 8s], next: wander}
-      alert:  {anim: alert, duration: [1s, 2s], next: {flee: 3, graze: 1}}
-      flee:   {anim: run, move: flee, speed: 3.5}
-      leave:  {anim: walk, move: exit}
+      wander:    {anim: walk, move: wander, duration: [6s, 14s], next: {stand: 2, head_down: 3, drink: 1, wander: 1}}
+      stand:     {duration: [2s, 5s], next: {stand: 1, ear_near: 1, ear_far: 1, blink: 2, head_down: 2, wander: 2}}
+      ear_near:  {duration: [0.6s, 1.5s], next: stand}
+      ear_far:   {duration: [0.6s, 1.5s], next: stand}
+      blink:     {duration: 150ms, next: stand}
+      head_down: {duration: 400ms, next: graze}        # 2 frames x 200ms
+      graze:     {duration: [5s, 12s], next: {head_up: 2, graze: 1}}
+      head_up:   {duration: 400ms, next: {stand: 2, look: 1, wander: 1}}
+      look:      {anim: alert, duration: [1s, 3s], next: {stand: 1, wander: 1}}
+      drink:     {anim: walk, move: seek drink, next: dip}
+      dip:       {anim: head_down, duration: 400ms, next: sip}
+      sip:       {anim: graze, duration: [4s, 8s], next: head_up}
+      alert:     {anim: alert, duration: [1s, 2s], next: {flee: 3, stand: 1}}
+      flee:      {anim: run, move: flee, speed: 3.5}
+      leave:     {anim: walk, move: exit}
     react:
       - {to: [predator], radius: 90, goto: alert}
     leave: leave
