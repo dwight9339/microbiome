@@ -132,7 +132,7 @@ actors:
     lane: ground
     collider: [38, 6]  # footprint [w, d]: walks round other animals
     speed: 30
-    anims:
+    anims: &deer_anims
       walk:      {frames: 13-16, fps: 6}
       run:       {frames: 13-16, fps: 21}   # the walk sped up for flee (3.5x), until there's a run
       stand:     {frames: [0], fps: 1}
@@ -143,7 +143,7 @@ actors:
       head_down: {frames: [6, 7], frame: 200ms, loop: false}
       head_up:   {frames: [7, 6], frame: 200ms, loop: false}
       graze:     {frames: [8, 9, 8, 9, 8, 10], frame: 400ms}
-    states:
+    states: &deer_states
       wander:    {anim: walk, move: wander, duration: [6s, 14s], next: {stand: 2, head_down: 3, drink: 1, wander: 1}}
       stand:     {duration: [2s, 5s], next: {stand: 1, ear_near: 1, ear_far: 1, blink: 2, head_down: 2, wander: 2}}
       ear_near:  {duration: [0.6s, 1.5s], next: stand}
@@ -159,6 +159,26 @@ actors:
       alert:     {anim: alert, duration: [1s, 2s], next: {flee: 3, stand: 1}}
       flee:      {anim: run, move: flee, speed: 3.5}
       leave:     {anim: walk, move: exit}
+    react:
+      - {to: [predator], radius: 90, goto: alert}
+    leave: leave
+    despawn_when: {phase: night}
+    lifetime: 6m
+
+  # Frames (art/buck.aseprite): the doe's, frame for frame, so he shares her
+  # anims and states; frame 2 flicks his one ear forward. His cell is 96 px
+  # wide so the antlers fit when he grazes; the anchor keeps his feet where
+  # an 80 px cell would put them.
+  buck:
+    sheet: art/buck.png
+    frame: [96, 80]
+    anchor: [40, 79]
+    tags: [prey, large]
+    lane: ground
+    collider: [40, 6]
+    speed: 30
+    anims: *deer_anims
+    states: *deer_states
     react:
       - {to: [predator], radius: 90, goto: alert}
     leave: leave
@@ -291,6 +311,7 @@ actors:
 # Spawn rules: every interval, one eligible rule is picked by weight.
 spawns:
   - {actor: deer,     when: {phase: [dawn, day, dusk]}, weight: 3, max: 2, count: [1, 2], cooldown: 90s}
+  - {actor: buck,     when: {phase: [dawn, day, dusk]}, weight: 1, max: 1, cooldown: 3m}
   - {actor: rabbit,   when: {phase: [dawn, day, dusk]}, weight: 4, max: 3, count: [1, 2], cooldown: 30s, enter: place burrow}
   - {actor: fox,      when: {phase: [dusk, night, dawn]}, weight: 2, max: 1, cooldown: 3m}
   - {actor: owl,      when: {phase: night}, weight: 2, max: 1, cooldown: 5m}
