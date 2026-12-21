@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update your Microbiome</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --card: #fffdf8; --ink: #23231f; --muted: #6b6a61; --line: #ddd8cc;
+    --accent: #3f6b4a; --accent-ink: #fff; --warn: #9a5a12; --bad: #a23b2c; --good: #2f6b3c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #171815; --card: #20211d; --ink: #ecebe4; --muted: #a3a296; --line: #36372f;
+            --accent: #7fb08a; --accent-ink: #10140f; --warn: #e0a55a; --bad: #e57b6a; --good: #8fc79b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 40px 20px 60px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .banner { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn);
+            border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-bottom: 24px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 11px 18px; cursor: pointer;
+           background: var(--accent); color: var(--accent-ink); }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  input[type=file] { font: inherit; font-size: 14px; }
+  .file-info { font-size: 14px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  ol.steps { list-style: none; padding: 0; margin: 14px 0 0; }
+  ol.steps li { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; color: var(--muted); }
+  ol.steps li::before { content: "○"; width: 1em; flex: none; text-align: center; }
+  ol.steps li.active { color: var(--ink); font-weight: 600; }
+  ol.steps li.active::before { content: "●"; color: var(--accent); }
+  ol.steps li.done { color: var(--ink); }
+  ol.steps li.done::before { content: "✓"; color: var(--good); }
+  .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 12px 0 4px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+  .msg { margin-top: 14px; padding: 12px 14px; border-radius: 10px; font-size: 15px; }
+  .msg.good { background: color-mix(in srgb, var(--good) 14%, transparent); }
+  .msg.bad { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+  .msg.info { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  details { margin-top: 14px; font-size: 13px; }
+  pre { white-space: pre-wrap; font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); margin: 8px 0 0; max-height: 220px; overflow: auto; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Update your Microbiome</h1>
+  <p class="sub">Install new firmware and worlds straight from your browser. No buttons to press on the device.</p>
+  <div class="banner">Test build. Pick a firmware file (.uf2) to install. The finished site will offer releases instead.</div>
+
+  <section id="unsupported" hidden>
+    <h2>This browser can't talk to USB devices</h2>
+    <p>Updating needs Chrome or Microsoft Edge on a computer (Windows, Mac, Linux or ChromeOS). Safari and Firefox don't support it.</p>
+    <p class="muted">If you opened this file by double-clicking it and you are in Chrome, try serving it instead:
+      run <code>python -m http.server</code> in this folder and open <code>http://localhost:8000/</code>.</p>
+  </section>
+
+  <section>
+    <h2>1. Choose the firmware</h2>
+    <input type="file" id="file" accept=".uf2">
+    <div class="file-info" id="fileInfo"></div>
+  </section>
+
+  <section>
+    <h2>2. Connect and update</h2>
+    <p>Plug your Microbiome into this computer with a USB-C data cable, then click Update.
+       Chrome will ask which device to use: pick <b>Pico</b> (or <b>RP2350 Boot</b>).</p>
+    <button id="update" disabled>Update</button>
+    <button id="allowBoot" hidden>Allow the bootloader</button>
+
+    <ol class="steps" id="steps">
+      <li data-step="restart">Restart the device into update mode</li>
+      <li data-step="connect">Connect to the bootloader</li>
+      <li data-step="erase">Erase</li>
+      <li data-step="write">Write</li>
+      <li data-step="verify">Check what was written</li>
+      <li data-step="done">Start the new firmware</li>
+    </ol>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="muted" id="barLabel">&nbsp;</div>
+    <div id="msg" class="msg" hidden></div>
+
+    <details>
+      <summary>Details</summary>
+      <pre id="log"></pre>
+    </details>
+  </section>
+
+  <p class="muted">If nothing shows up in Chrome's list: hold the BOOT key, tap RESET, release BOOT, then click Update and pick <b>RP2350 Boot</b>.</p>
+</main>
+
+<script type="module" src="./update.js"></script>
+</body>
+</html>
