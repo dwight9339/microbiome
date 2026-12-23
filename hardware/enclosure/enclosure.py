@@ -62,8 +62,11 @@ SPK_THICK = 3.0
 SPK_SPRING = 0.5                            # compressed spring-contact height
 SPK_WALL = 1.2                              # wall of the speaker pocket / duct
 
-# Battery (cylindrical 18650-size pack with JST-PH lead)
-BATT_D, BATT_L = 18.6, 69.0
+# Battery (cylindrical 18650-size pack with JST-PH lead), measured over its wrap
+BATT_D, BATT_L = 19.0, 68.0
+BATT_CLR = 0.3                              # saddle clearance around the pack, per side
+BATT_INSERT_CLR = 0.2                       # spare room per side the insertion check insists on
+BATT_STOP_CLR, BATT_STOP_T = 0.5, 2.0       # end stops: gap to each end of the pack, thickness
 
 # Shell
 WALL = 2.4
@@ -75,7 +78,15 @@ REAR_CLR = 1.0                              # Feather -> rear wall
 TILT = 12.0                                 # degrees the screen leans back
 FLARE_F, FLARE_R = 4.0, 16.0                # how far the foot sticks out front / rear
 FOOT_H_F, FOOT_H_R, FOOT_LIP = 9.0, 14.0, 3.0
-BEZEL_Y0 = -34.0                            # bottom edge of the removable bezel
+BEZEL_Y0 = -45.0                            # bezel / front-lip seam, just above the foot crease;
+                                            # low enough to slip the battery in past the speaker tower
+TAB_X0, TAB_X1 = 39.0, 47.0                 # bezel tabs behind the lip, outboard of the battery ends
+TAB_T, TAB_L, TAB_ROOT = 1.6, 2.5, 5.0      # thickness, reach below the seam, overlap up the bezel
+SNAP_H = 0.4                                # snap bump height on the bezel tongue; grip is SNAP_H - FIT.
+                                            # 0.3 if the bezel won't click shut, 0.5 if it's loose
+SNAP_L, SNAP_CLR = 8.0, 0.1                 # bump length; groove clearance around the bump
+SNAP_TOP_X, SNAP_SIDE_Y = 30.0, 14.0        # snaps on the top edge at +/-x, and on both sides at y
+PRY_W, PRY_D, PRY_Z = 12.0, 1.2, 1.6        # fingernail notch at the top of the seam
 FIT = 0.15                                  # general printed-fit clearance per side
 BOSS_D, INSERT_D, INSERT_DEPTH = 7.5, 4.2, 7.0   # M3 heat-set insert bosses
 
@@ -289,6 +300,23 @@ def bezel_region():
     return box(-W, W, BEZEL_Y0, Y1 + 50, SPLIT_Z, ZF + 50)
 
 
+def snap_bars(groove=False):
+    """Bars on the bezel tongue that click into grooves in the rear shell (or those grooves)."""
+    c, h = (SNAP_CLR, SNAP_H + SNAP_CLR) if groove else (0.0, SNAP_H)
+    half = SNAP_L / 2 + (0.3 if groove else 0)
+    z = SPLIT_Z - 3                                     # tongue tip
+    # (outward, z): gentle lead-in towards the tip, 45 degree release face towards the seam
+    prof = [(-0.3, z + 0.7 - c), (0, z + 0.7 - c), (h, z + 1.5 - c), (h, z + 1.8 + c),
+            (0, z + 1.8 + c + h), (-0.3, z + 1.8 + c + h)]
+    xi, yt = W / 2 - WALL - FIT, Y1 - WALL - FIT        # outer faces of the tongue
+    bars = [yz_prism([(yt + u, v) for u, v in prof], x - half, x + half)
+            for x in (-SNAP_TOP_X, SNAP_TOP_X)]
+    for s in (-1, 1):
+        bars.append(cq.Workplane("XZ").polyline([(s * (xi + u), v) for u, v in prof]).close()
+                    .extrude(2 * half).translate((0, SNAP_SIDE_Y + half, 0)))
+    return bars
+
+
 def build_rear(body, cavity):
     inner_rear = ZB + WALL
     rear = body.cut(cavity).cut(bezel_region())
@@ -343,16 +371,37 @@ def build_rear(body, cavity):
     rear = rear.cut(box(SLIDE_X - 3.6, SLIDE_X + 3.6, Y1 - WALL - 1, Y1 + 1, SLIDE_Z0, SLIDE_Z1))
     rear = rear.cut(box(SLIDE_X - 7, SLIDE_X + 7, Y1 - 1.2, Y1 + 1, SLIDE_Z0 - 2.5, SLIDE_Z1 + 2.5))
 
-    # --- battery cradle: two saddle ribs on the floor
+    # --- bezel snaps: grooves in the top and side walls, and a notch to pry the bezel open
+    for groove in snap_bars(groove=True):
+        rear = rear.cut(groove)
+    rear = rear.cut(box(-PRY_W / 2, PRY_W / 2, Y1 - PRY_D, Y1 + 1, SPLIT_Z - PRY_Z, SPLIT_Z + 1))
+
+    # --- battery cradle: two saddle ribs on the floor, with the front horns trimmed to
+    #     the lip so that they don't catch the pack on its way in
     for x in (-22.0, 22.0):
         rib = box(x - 1.5, x + 1.5, Y0 - 30, BATT_Y, BATT_Z - 12, BATT_Z + 12).intersect(cavity)
-        rear = rear.union(rib.cut(cq.Workplane("YZ").circle(BATT_D / 2 + 0.3).extrude(10)
+        rib = rib.cut(box(x - 2, x + 2, BEZEL_Y0, BEZEL_Y0 + 50, BATT_Z, ZF))
+        rear = rear.union(rib.cut(cq.Workplane("YZ").circle(BATT_D / 2 + BATT_CLR).extrude(10)
                                   .translate((x - 5, BATT_Y, BATT_Z))))
+
+    # --- battery end stops, up to the pack axis at the back and to the lip at the front.
+    #     The left one is notched for the lead; the notch's front edge slopes at 45 degrees
+    #     so that it prints unsupported with the shell on its back.
+    for side in (-1, 1):
+        xa, xb = sorted(side * (BATT_L / 2 + BATT_STOP_CLR + d) for d in (0, BATT_STOP_T))
+        stop = box(xa, xb, Y0 - 30, BATT_Y, BATT_Z - 12, BATT_Z + 12).intersect(cavity)
+        stop = stop.cut(box(xa - 1, xb + 1, BEZEL_Y0, BEZEL_Y0 + 50, BATT_Z, ZF))
+        if side < 0:
+            yn = BATT_Y - 8.0                           # bottom of the notch
+            stop = stop.cut(yz_prism([(yn, BATT_Z - 3.5), (yn, BATT_Z + 1), (yn + 12, BATT_Z + 13),
+                                      (yn + 12, BATT_Z - 3.5)], xa - 1, xb + 1))
+        rear = rear.union(stop)
     return rear
 
 
-def build_bezel(body, cavity):
-    bezel = body.cut(cavity).intersect(bezel_region())
+def build_bezel(body, cavity, snaps=True):
+    # FIT above the lip, so the bottom edge can roll on it while the bezel swings shut
+    bezel = body.cut(cavity).intersect(bezel_region().translate((0, FIT, 0)))
     # window over the LCD active area, chamfered on the outside
     x0, x1 = ACTIVE_X0 - WINDOW_MARGIN, ACTIVE_X1 + WINDOW_MARGIN
     y0, y1 = ACTIVE_Y0 - WINDOW_MARGIN, ACTIVE_Y1 + WINDOW_MARGIN
@@ -366,13 +415,29 @@ def build_bezel(body, cavity):
     t = 1.2
     tongue = (box(-xi, xi, BEZEL_Y0 + 2, yt, SPLIT_Z - 3, SPLIT_Z + 0.1)
               .cut(box(-xi + t, xi - t, BEZEL_Y0, yt - t, SPLIT_Z - 4, SPLIT_Z + 1)))
+    # lead-in on the top edge, which swings through a slight arc as the bezel closes
+    c = 0.6
+    tongue = tongue.cut(yz_prism([(yt - c, SPLIT_Z - 3), (yt + 1, SPLIT_Z - 3 + c + 1),
+                                  (yt + 1, SPLIT_Z - 4), (yt - c, SPLIT_Z - 4)], -W, W))
     # Bridge the fit gap above the split: without this shoulder the locating
     # tongue is a disconnected solid, even though it looks attached in previews.
     shoulder = (box(-xi - FIT - 0.4, xi + FIT + 0.4, BEZEL_Y0 + 2,
                     yt + FIT + 0.4, SPLIT_Z, SPLIT_Z + 1.2)
                 .cut(box(-xi + t, xi - t, BEZEL_Y0, yt - t,
                          SPLIT_Z - 0.1, SPLIT_Z + 1.3)))
-    return bezel.union(tongue).union(shoulder)
+    bezel = bezel.union(tongue).union(shoulder)
+    # bottom tabs: hook behind the front lip, so the bottom edge can't lift or bow.
+    # The front of each tip is chamfered, as a lead-in and to shorten the print overhang.
+    zi = ZF - FRONT_T                                   # inside of the front face / lip
+    zt = zi - FIT
+    tip, root = BEZEL_Y0 - TAB_L, BEZEL_Y0 + FIT
+    tab = [(tip, zt - TAB_T), (tip, zt - 1.0), (tip + 1.0, zt), (root, zt),
+           (root, zi + 0.2), (root + TAB_ROOT, zi + 0.2), (root + TAB_ROOT, zt - TAB_T)]
+    for x0, x1 in ((-TAB_X1, -TAB_X0), (TAB_X0, TAB_X1)):
+        bezel = bezel.union(yz_prism(tab, x0, x1))
+    for bar in snap_bars() if snaps else ():
+        bezel = bezel.union(bar)
+    return bezel
 
 
 CAP_HOLE_D = 8.0                            # D-pad holes in the rear shell (as printed)
@@ -474,6 +539,46 @@ def load_electronics():
     return groups
 
 
+def battery_insertion():
+    """Space swept by the pack (plus BATT_INSERT_CLR) going in with the board out.
+
+    From rest: straight up off the saddles, to the middle of the opening between the
+    speaker tower and the front lip, then out square to that opening.
+    Returns (swept solid, opening in mm).
+    """
+    tower = (SPK_Y0 - FIT - SPK_WALL, -(PCB_T + SPK_SPRING) - 0.5)
+    lip = (BEZEL_Y0, ZF - FRONT_T)
+    gap = math.dist(tower, lip)
+    mid = ((tower[0] + lip[0]) / 2, (tower[1] + lip[1]) / 2)
+    out = ((lip[1] - tower[1]) / gap, (tower[0] - lip[0]) / gap)
+    way = [(BATT_Y, BATT_Z), (BATT_Y + 3, BATT_Z), mid, (mid[0] + 40 * out[0], mid[1] + 40 * out[1])]
+    r, x = BATT_D / 2 + BATT_INSERT_CLR, BATT_L / 2 + BATT_INSERT_CLR
+    swept = None
+    for (y0, z0), (y1, z1) in zip(way, way[1:]):
+        n = math.dist((y0, z0), (y1, z1))
+        dy, dz = -(z1 - z0) / n * r, (y1 - y0) / n * r
+        leg = yz_prism([(y0 + dy, z0 + dz), (y1 + dy, z1 + dz),
+                        (y1 - dy, z1 - dz), (y0 - dy, z0 - dz)], -x, x)
+        for y, z in ((y0, z0), (y1, z1)):
+            leg = leg.union(cq.Workplane("YZ").circle(r).extrude(2 * x).translate((-x, y, z)))
+        swept = leg if swept is None else swept.union(leg)
+    return swept, gap
+
+
+def bezel_closing(bezel):
+    """Bezel positions while it goes on: tabs dropped behind the lip, then swung shut."""
+    y, z = BEZEL_Y0, ZF - FRONT_T
+    def swung(deg):
+        # Past a few degrees the outer bottom edge rests on the lip and lifts the bezel.
+        a = math.radians(deg)
+        ride = max(0.0, FRONT_T * math.sin(a) - FIT * math.cos(a))
+        return bezel.rotate((0, y, z), (1, y, z), deg).translate((0, ride, 0))
+    for lift in (4, 3, 2, 1):
+        yield f"12 deg, lifted {lift} mm", swung(12).translate((0, lift, 0))
+    for half in range(24, 0, -1):
+        yield f"{half / 2:g} deg", swung(half / 2)
+
+
 INTERFERENCE_TOL = 0.01                    # ignore numerical slivers below 0.01 mm3
 
 
@@ -514,6 +619,29 @@ def check_assembly(parts):
         check(name, parts[name], electronics + [batt, parts[other].val()] + spacers
               + [cap.val() for cap in caps.values()])
     check("battery/electronics", battery(), electronics + spacers + [c.val() for c in caps.values()])
+    # Assembly order: battery into the empty shell, then caps + board, then the bezel.
+    swept, gap = battery_insertion()
+    print(f"battery opening: {gap:.1f} mm for a {BATT_D:g} mm pack")
+    check("battery/insertion", swept, [parts["rear_shell"].val()])
+    fixed = [parts["rear_shell"].val(), batt] + electronics + spacers
+    # The end stops must catch the pack if it slides either way.
+    reports["battery/stops"] = [
+        f"nothing stops the pack sliding {name}" for name, dx in (("left", -1), ("right", 1))
+        if battery().translate((dx * (BATT_STOP_CLR + 0.5), 0, 0)).val()
+        .intersect(parts["rear_shell"].val()).Volume() < 5]
+    print(f"interference battery/stops: {len(reports['battery/stops'])}", reports["battery/stops"])
+    # The snaps are meant to rub past the shell edge, so swing a bezel without them ...
+    plain = build_bezel(*build_body(), snaps=False)
+    reports["front_bezel/closing"] = [
+        (pose, hit) for pose, part in bezel_closing(plain)
+        for hit in interference(part, fixed)]
+    print(f"interference front_bezel/closing: {len(reports['front_bezel/closing'])}",
+          reports["front_bezel/closing"][:12])
+    # ... and check that all four catch when the closed bezel is pulled 0.6 mm forward.
+    caught = [bar.translate((0, 0, 0.6)).val().intersect(parts["rear_shell"].val()).Volume()
+              for bar in snap_bars()]
+    print(f"bezel snaps: {SNAP_H - FIT:.2f} mm grip, overlap when pulled", [round(v, 2) for v in caught])
+    reports["front_bezel/snaps"] = [f"snap {i} does not catch" for i, v in enumerate(caught) if v < 0.3]
     for name, cap in caps.items():
         # The socket wall gripping the plunger is the friction fit, so open the bore
         # 0.3 mm/side for the rest check; the socket floor and stem are still checked.
@@ -543,7 +671,9 @@ def check_assembly(parts):
         json.dump({"pcb_mm": [PCB_W, PCB_H, PCB_T], "outer_width_mm": W,
                    "direct_solder_gap_mm": {"display": DISPLAY_GAP, "feather": FEATHER_GAP},
                    "overlap_tolerance_mm3": INTERFERENCE_TOL,
-                   "button_motion_mm": 0.6, "overlaps": reports}, f, indent=2)
+                   "button_motion_mm": 0.6,
+                   "battery_mm": [BATT_D, BATT_L], "battery_opening_mm": round(gap, 2),
+                   "overlaps": reports}, f, indent=2)
     return sum(len(hits) for hits in reports.values())
 
 

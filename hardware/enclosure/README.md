@@ -2,7 +2,7 @@
 
 Parametric CadQuery enclosure for prototype 1, updated for the narrower carrier
 and confirmed direct-soldered modules. Current outer dimensions are approximately
-**105.7 mm wide, 86.5 mm tall, 24.1 mm slab depth**, with a 44.7 mm deep desk
+**105.7 mm wide, 86.9 mm tall, 24.1 mm slab depth**, with a 44.7 mm deep desk
 footprint and 12 degree backward lean.
 
 ## Build and inspect
@@ -67,8 +67,8 @@ feature geometry; unsupported orientations fail explicitly.
 
 | File | Qty | What |
 | --- | --- | --- |
-| rear_shell | 1 | Tilted body, flared foot, battery saddles, board bosses, speaker tower, D-pad holes, BOOT key hole |
-| front_bezel | 1 | Screen frame and locating tongue, joined by a connecting shoulder |
+| rear_shell | 1 | Tilted body, flared foot, battery saddles and end stops, board bosses, speaker tower, D-pad holes, BOOT key hole |
+| front_bezel | 1 | Screen frame and locating tongue, joined by a connecting shoulder; two bottom tabs hook behind the front lip and four snaps click into the rear shell |
 | button_cap | 5 | Rear D-pad caps; friction-fit onto the tact-switch plungers |
 | display_spacer | 4 | Stand-offs between carrier and display module |
 
@@ -86,6 +86,12 @@ the cap socket wall gripping the plunger is excluded from the rest check (the so
 floor and stem are still checked).
 Boolean-operation failures are errors, not silently treated as a clear fit.
 
+Two assembly moves are checked as well: the pack (plus BATT_INSERT_CLR, 0.2 mm per side)
+is swept from outside the shell into its saddles with the board out, and the bezel is swung
+shut on its bottom tabs with everything else in place. The swing leaves out the snap bumps,
+which are meant to rub; a separate check requires all four to catch when the closed bezel is
+pulled forward. Snap force is not modelled.
+
 This is a rigid CAD fit check. It does not model wires, solder fillets, USB cable
 insertion, print tolerances or switch force/travel, and it is not an electrical
 or electronics-to-electronics clearance sign-off. Verify those on a fit print.
@@ -95,6 +101,37 @@ or electronics-to-electronics clearance sign-off. Verify those on a fit print.
 Both modules are soldered directly onto 2.54 mm pin headers, with header plastic
 providing a **2.6 mm carrier-to-module gap** (DISPLAY_GAP and FEATHER_GAP).
 No tall female sockets are included in this stack-up.
+
+## Assembly order
+
+1. Put the battery in first, with the board out: pass it between the speaker tower and the
+   front lip, then down between the end stops into the saddles. The lead leaves the left
+   end (seen from the screen side) through the notch in that stop.
+2. Press the button caps onto the switches, plug the battery lead into the Feather, and
+   lower the board into the shell.
+3. Fit the spacers, display screws and then the bezel: hook its two bottom tabs behind the
+   front lip with the top tilted about 12 degrees towards you, then swing the top shut until
+   it clicks.
+
+The front lip stops at BEZEL_Y0 (-45), just above the foot crease, so that the pack fits past
+the speaker tower. The battery cannot be changed with the board fitted.
+
+To open the bezel, put a fingernail or flat tool in the notch at the top centre of the seam and
+ease the top forward. The snaps grip by SNAP_H - FIT (0.25 mm nominal), so they depend on the
+printer: reduce SNAP_H to 0.3 if the bezel won't click shut, or increase it to 0.5 if it's loose.
+Only the bezel needs reprinting to go lower; the rear-shell grooves follow SNAP_H, so going
+higher means reprinting both.
+
+Print the bezel face down. The tabs reach 2.5 mm past its bottom edge, about 1.8 mm above the
+bed, and may need a little support.
+
+## Battery restraint
+
+The saddles and end stops locate the pack, with 0.5 mm of play at each end. Thin, soft
+closed-cell foam takes up the rest: there is about 0.55 mm behind the pack, 0.55 mm between it
+and the bezel, and 1.0 mm between it and the bottom edge of the carrier. Foam along the
+carrier edge also keeps the board from rubbing the battery wrap. It should press only lightly
+on the pack. Don't use hot glue on the cell.
 
 ## Button caps
 
@@ -124,9 +161,10 @@ USB-side outer face and 23.5 mm down from the top outer face (no guide tube in t
 
 ## Remaining assumptions and next iteration
 
-- Battery envelope remains an 18.6 mm diameter x 69 mm cylindrical pack with a JST-PH lead.
+- The battery envelope is a 19 mm diameter x 68 mm cylinder (measured pack); the JST-PH lead
+  and any local bulge are not modelled.
 - M3 x 12 screws through the display mounting holes into M3 heat-set inserts.
 - Wall 2.4 mm and fit clearance 0.15 mm per side need printer-specific confirmation.
-- Add Feather RESET access, positive bezel retention, battery restraint,
+- Add Feather RESET access,
   cable routing/strain relief and rubber-foot recesses.
 - The slide-switch actuator still needs a cap (it sits about 1 mm below the thumb scoop).

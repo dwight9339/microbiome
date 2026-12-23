@@ -56,7 +56,7 @@ def export_assembly(parts, e, python_exe=None):
         for i, xy in enumerate(e.MOUNT_HOLES, 1):
             add("Spacer_" + str(i), "Display spacer " + str(i), "Spacers", parts["display_spacer"],
                 [0.788, 0.706, 0.345], (*xy, 0.05))
-        add("BatteryEnvelope", "Battery envelope (18.6 x 69 mm)", "Battery", e.battery(), [0.227, 0.471, 0.761])
+        add("BatteryEnvelope", f"Battery envelope ({e.BATT_D:g} x {e.BATT_L:g} mm)", "Battery", e.battery(), [0.227, 0.471, 0.761])
         el = e.load_electronics()
         for key, name, label, color in (
                 ("carrier", "CarrierPCB", "Carrier PCB", [0.180, 0.420, 0.247]),

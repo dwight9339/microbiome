@@ -11,10 +11,19 @@
   },
   "overlap_tolerance_mm3": 0.01,
   "button_motion_mm": 0.6,
+  "battery_mm": [
+    19.0,
+    68.0
+  ],
+  "battery_opening_mm": 21.73,
   "overlaps": {
     "rear_shell": [],
     "front_bezel": [],
     "battery/electronics": [],
+    "battery/insertion": [],
+    "battery/stops": [],
+    "front_bezel/closing": [],
+    "front_bezel/snaps": [],
     "cap_centre/rest": [],
     "cap_centre/pressed": [],
     "cap_up/rest": [],
