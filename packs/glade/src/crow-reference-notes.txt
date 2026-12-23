@@ -1,0 +1,25 @@
+Reference: packs/glade/src/crow-reference.png (side view facing left, pale backdrop #ede5da).
+
+Base sprite: packs/glade/art/crow-base.png, one 32x32 frame, mirrored to face right; the crow
+itself is 26x20, feet on the bottom row, with 12 px headroom for wings raised on take-off
+and 3 px either side.
+
+Size study: fits of 22, 26 and 30 px wide, compared standing beside the doe, fox and rabbit
+in the clearing. A crow and a rabbit are about the same length: at 22 px he is smaller than
+the rabbit, at 30 px he starts to look like a raven next to the fox, and 26 px reads as a crow.
+
+Colour: no existing ramp fits a crow. animal/ink is three warm near-blacks and flattens him
+into a brown-black blob, so palette.gpl gets an animal/crow ramp: five cool blue-blacks
+sampled from the reference, from shadow to the beak's grey. The sprite uses that ramp plus
+animal/ink for the darkest shade (the eye); 5 colours.
+--pockets remove is needed: the pale backdrop enclosed by the legs and toes is otherwise
+kept as cream blocks under the body.
+--method mode was chosen over average: the dark head, the wing's edge and the beak line
+come out slightly crisper; average is otherwise almost the same here.
+
+Cleanup to do in Aseprite: the eye is a single darkest pixel at (23,14). The reference's
+white catchlight is a tenth of a sprite pixel and is lost even with --features 0.015; one
+animal/cream pixel at its upper right makes the eye read, as it did in the 30 px trial.
+
+Reproduce the base:
+python3 tools/sprite_from_ref.py packs/glade/palette.gpl packs/glade/src/crow-reference.png -o packs/glade/art/crow-base.png --cell 32x32 --fit 26x26 --flip --groups animal/crow,animal/cream,animal/ink --method mode --pockets remove --preview build/crow-preview.png --scene packs/glade/src/scene.png --at 300,190

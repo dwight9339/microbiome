@@ -2,7 +2,7 @@ GIMP Palette
 Name: Glade
 Columns: 16
 #
-# Glade pack palette: 218 of 255 colours, 37 free.
+# Glade pack palette: 223 of 255 colours, 32 free.
 # Groups: scene (from src/scene.png) and fx (from pack.yaml) are rewritten by
 # make_palette.py; animal and any other groups are kept. Names are <group>/<ramp>,
 # and each ramp runs dark to light.
@@ -219,6 +219,11 @@ Columns: 16
 154  44  30	animal/bird-red
 217  88  59	animal/bird-red
 240 138  98	animal/bird-red
+ 24  23  30	animal/crow
+ 38  37  46	animal/crow
+ 52  51  62	animal/crow
+ 69  68  79	animal/crow
+ 94  93 105	animal/crow
   0   0   0	fx/clear
 255 233 138	fx/emissive
 255 210  63	fx/emissive
